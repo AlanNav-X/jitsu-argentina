@@ -581,10 +581,10 @@ button.enlace { font: inherit; color: inherit; background: none; border: 0; padd
 .panel-cabeza { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.3rem; background: var(--blanco); border-bottom: 1px solid var(--indigo); }
 .panel-cabeza h2 { font-size: 1.35rem; }
 .panel-cerrar { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; background: none; border: 1px solid var(--indigo); color: var(--indigo); cursor: pointer; }
-.panel-ingreso, .panel-clases { padding: .4rem 1.3rem 1.4rem; }
+.panel-ingreso { padding: .4rem 1.3rem 1.4rem; }
 .panel-ingreso .boton { margin-top: 1.3rem; }
 .panel-ayuda { font-size: var(--t-chico); color: var(--indigo-medio); margin: 1rem 0 .4rem; }
-.panel-clases h3 { font-size: 1.05rem; margin: 1.3rem 0 .4rem; }
+#panel-lista h3 { font-size: 1.05rem; margin: 1.3rem 0 .4rem; }
 .panel-semana { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--indigo); }
 .panel-semana li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: .7rem .6rem; border-bottom: 1px solid var(--gi-sombra); }
 .panel-semana li.sin-clase { background: var(--feriado-fondo); }
@@ -606,6 +606,58 @@ button.enlace { font: inherit; color: inherit; background: none; border: 0; padd
 .interruptor[aria-checked="true"]::before { background: radial-gradient(circle at calc(100% - .68rem) 50%, var(--gi) .45rem, transparent .48rem), var(--indigo); }
 .interruptor:disabled { opacity: .6; cursor: progress; }
 .interruptor-texto { min-width: 4.6rem; text-align: left; }
-.panel-pie { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.3rem; }
-.panel-pie p { font-size: var(--t-chico); color: var(--indigo-medio); min-height: 1.4em; }
-.panel-pie p.error { color: var(--feriado); font-weight: 700; }
+
+/* ---------- Fechas especiales en la semana ---------- */
+.semana li.evento { background: color-mix(in srgb, var(--sol) 14%, var(--blanco)); }
+.semana li.evento::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--sol); }
+.semana .etiqueta-evento { grid-column: 1 / -1; font-size: var(--t-chico); font-weight: 700; color: var(--indigo); margin-bottom: .15rem; }
+.semana li.evento.proxima { background: var(--indigo); }
+.semana li.evento.proxima .etiqueta-evento { color: var(--gi); }
+
+/* ---------- Próximas fechas especiales (portada) ---------- */
+.eventos-lista { list-style: none; margin: clamp(2rem, 4vw, 3rem) 0 0; padding: 0; display: grid; gap: 1.2rem; }
+@media (min-width: 800px) { .eventos-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.evento-tarjeta { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); background: var(--blanco); border: 1px solid var(--indigo); box-shadow: 8px 8px 0 var(--tatami); }
+.evento-fecha { display: grid; align-content: center; justify-items: center; gap: .1rem; padding: .9rem .4rem; background: var(--indigo); color: var(--gi); border-left: 6px solid var(--sol); text-align: center; }
+.evento-dia-semana, .evento-mes { font-size: var(--t-chico); font-weight: 700; letter-spacing: .06em; }
+.evento-numero { font-family: var(--display); font-weight: 800; font-size: 2.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.evento-cuerpo { padding: 1rem 1.2rem; min-width: 0; }
+.evento-cuerpo h3 { font-size: var(--t-3); }
+.evento-cuando { font-weight: 700; margin-top: .4rem; }
+.evento-lugar { color: var(--indigo-medio); }
+.evento-detalle { margin-top: .6rem; font-size: var(--t-chico); color: var(--indigo-medio); }
+
+/* ---------- Panel: pestañas, formularios y listas ---------- */
+.panel-app { padding: 0 1.3rem 1.3rem; }
+.panel-sesion { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 0; font-size: var(--t-chico); color: var(--indigo-medio); }
+.panel-pestanas { display: flex; gap: .3rem; border-bottom: 1px solid var(--indigo); overflow-x: auto; scrollbar-width: none; }
+.panel-pestanas button {
+  font: inherit; font-weight: 700; font-size: var(--t-chico); cursor: pointer; white-space: nowrap;
+  padding: .6rem .9rem; background: none; border: 1px solid transparent; border-bottom: 0; color: var(--indigo-medio); margin-bottom: -1px;
+}
+.panel-pestanas button[aria-selected="true"] { color: var(--indigo); background: var(--blanco); border-color: var(--indigo); box-shadow: inset 0 3px 0 var(--sol); }
+.panel-seccion { padding-top: .4rem; }
+.panel-seccion > h3, .panel-form h3 { font-size: 1.1rem; margin: 1.3rem 0 .4rem; }
+.panel-form { border: 1px solid var(--gi-sombra); background: var(--gi); padding: .2rem 1rem 1.1rem; margin-top: 1rem; }
+.panel-form .campo { margin-top: .8rem; }
+.panel-form select { font: inherit; color: var(--indigo); background: var(--blanco); border: 1px solid var(--indigo); padding: .6rem .7rem; width: 100%; }
+.panel-form input, .panel-form textarea { background: var(--blanco); }
+.panel-form small { font-size: .8rem; color: var(--indigo-medio); }
+.panel-form .opcional { font-weight: 400; color: var(--indigo-medio); }
+.campo-fila { display: grid; grid-template-columns: 1fr; gap: 0 .8rem; }
+@media (min-width: 480px) { .campo-fila { grid-template-columns: 1.4fr 1fr 1fr; } }
+.panel-acciones { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.1rem; }
+.panel-acciones .boton { margin-top: 0; }
+.panel-items { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--indigo); }
+.panel-items li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: .7rem .6rem; border-bottom: 1px solid var(--gi-sombra); }
+.panel-items li.panel-vacio { display: block; color: var(--indigo-medio); font-size: var(--t-chico); }
+.panel-botones { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: flex-end; font-size: var(--t-chico); font-weight: 700; }
+button.enlace.peligro { color: var(--feriado); }
+.panel-estado { margin-top: 1rem; min-height: 1.4em; font-size: var(--t-chico); color: var(--indigo-medio); }
+.panel-estado.error { color: var(--feriado); font-weight: 700; }
+.panel-app [hidden] { display: none !important; }
+@media (max-width: 479px) {
+  .panel-items li { grid-template-columns: 1fr; gap: .4rem; }
+  .panel-botones { justify-content: flex-start; }
+  .panel-semana li { grid-template-columns: 1fr; gap: .5rem; }
+}

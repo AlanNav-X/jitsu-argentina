@@ -7,12 +7,12 @@
 <meta name="description" content="La Fundación Jiu Jitsu Argentina es parte de The Jiu Jitsu Foundation, que enseña el estilo de Jiu Jitsu conocido como Shorinji Kan.">
 <meta name="theme-color" content="#1A2342">
 <meta name="robots" content="noindex, nofollow">
-<link rel="canonical" href="https://alannav-x.github.io/jitsu-argentina/fundacion.html">
+<link rel="canonical" href="https://alannav-x.github.io/jitsu-argentina/fundacion">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jiu Jitsu Japonés Argentina">
 <meta property="og:title" content="La Fundación | Jiu Jitsu Japonés Argentina">
 <meta property="og:description" content="La Fundación Jiu Jitsu Argentina es parte de The Jiu Jitsu Foundation, que enseña el estilo de Jiu Jitsu conocido como Shorinji Kan.">
-<meta property="og:url" content="https://alannav-x.github.io/jitsu-argentina/fundacion.html">
+<meta property="og:url" content="https://alannav-x.github.io/jitsu-argentina/fundacion">
 <meta property="og:image" content="https://alannav-x.github.io/jitsu-argentina/assets/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -20,8 +20,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <script>document.documentElement.classList.add('js')</script>
 <link rel="icon" href="assets/img/sol.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/fonts.css?v=0663fcc2">
+<link rel="stylesheet" href="css/site.css?v=168ca25d">
 
 </head>
 <body>
@@ -103,20 +103,66 @@
 </div>
 </details>
 <dialog class="panel" id="panel-admin" aria-labelledby="panel-titulo">
-<div class="panel-cabeza"><h2 id="panel-titulo">Panel de clases</h2><button type="button" class="panel-cerrar" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="panel-cabeza"><h2 id="panel-titulo">Panel</h2><button type="button" class="panel-cerrar" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <form class="panel-ingreso" id="panel-ingreso">
-<div class="campo"><label for="p-usuario">Usuario</label><input id="p-usuario" name="usuario" autocomplete="username" autocapitalize="off" required></div>
+<div class="campo"><label for="p-usuario">Usuario</label><input id="p-usuario" name="usuario" autocomplete="username" autocapitalize="off" spellcheck="false" required></div>
 <div class="campo"><label for="p-clave">Contraseña</label><input id="p-clave" name="clave" type="password" autocomplete="current-password" required></div>
 <button class="boton" type="submit">Ingresar</button>
 <p class="estado" id="panel-estado-ingreso" role="status" hidden></p>
 </form>
-<div class="panel-clases" id="panel-clases" hidden>
-<p class="panel-ayuda">Próximas cuatro semanas. Activá o desactivá cada clase; los cambios se guardan al instante. Los feriados empiezan sin clase.</p>
+<div class="panel-app" id="panel-app" hidden>
+<div class="panel-sesion"><span id="panel-quien"></span><button type="button" class="enlace" id="panel-salir">Salir</button></div>
+<div class="panel-pestanas" role="tablist" aria-label="Secciones del panel"><button type="button" role="tab" id="pt-clases" aria-controls="pp-clases" aria-selected="true">Clases</button><button type="button" role="tab" id="pt-eventos" aria-controls="pp-eventos" aria-selected="false" tabindex="-1">Eventos</button><button type="button" role="tab" id="pt-usuarios" aria-controls="pp-usuarios" aria-selected="false" tabindex="-1" hidden>Usuarios</button><button type="button" role="tab" id="pt-cuenta" aria-controls="pp-cuenta" aria-selected="false" tabindex="-1">Mi cuenta</button></div>
+<section class="panel-seccion" role="tabpanel" id="pp-clases" aria-labelledby="pt-clases">
+<p class="panel-ayuda">Próximas cuatro semanas. Activá o desactivá cada clase; el cambio se ve en el sitio enseguida. Los feriados empiezan sin clase.</p>
 <div id="panel-lista"></div>
-<div class="panel-pie"><p id="panel-estado" role="status"></p><button type="button" class="boton boton-linea" id="panel-salir">Salir</button></div>
+</section>
+<section class="panel-seccion" role="tabpanel" id="pp-eventos" aria-labelledby="pt-eventos" hidden>
+<form class="panel-form" id="form-evento">
+<h3 id="ev-titulo-form">Nuevo evento</h3>
+<p class="panel-ayuda">Clases regionales, seminarios o cualquier fecha fuera de los horarios habituales, también sábados y domingos.</p>
+<div class="campo"><label for="ev-titulo">Título</label><input id="ev-titulo" name="titulo" maxlength="80" required placeholder="Clase regional"></div>
+<div class="campo-fila">
+<div class="campo"><label for="ev-fecha">Fecha</label><input id="ev-fecha" name="fecha" type="date" required></div>
+<div class="campo"><label for="ev-inicio">Desde</label><input id="ev-inicio" name="inicio" type="time" required></div>
+<div class="campo"><label for="ev-fin">Hasta</label><input id="ev-fin" name="fin" type="time" required></div>
+</div>
+<div class="campo"><label for="ev-sede">Dónde</label><select id="ev-sede" name="sede"></select></div>
+<div class="campo" id="ev-lugar-campo" hidden><label for="ev-lugar">Lugar</label><input id="ev-lugar" name="lugar" maxlength="120" placeholder="Nombre del lugar y dirección"></div>
+<div class="campo"><label for="ev-detalle">Detalle <span class="opcional">(opcional)</span></label><textarea id="ev-detalle" name="detalle" maxlength="400" rows="3" placeholder="Qué llevar, costo, para qué grados es…"></textarea></div>
+<div class="panel-acciones"><button class="boton" type="submit" id="ev-enviar">Publicar evento</button><button type="button" class="boton boton-linea" id="ev-cancelar" hidden>Cancelar edición</button></div>
+</form>
+<h3>Próximos eventos</h3>
+<ul class="panel-items" id="panel-eventos"></ul>
+</section>
+<section class="panel-seccion" role="tabpanel" id="pp-usuarios" aria-labelledby="pt-usuarios" hidden>
+<ul class="panel-items" id="panel-usuarios"></ul>
+<form class="panel-form" id="form-usuario">
+<h3 id="us-titulo-form">Nuevo usuario</h3>
+<div class="campo"><label for="us-usuario">Usuario</label><input id="us-usuario" name="usuario" pattern="[A-Za-z0-9._\-]{3,30}" autocapitalize="off" spellcheck="false" required><small>De 3 a 30 letras, números, puntos o guiones. Por ejemplo: robinson.</small></div>
+<div class="campo"><label for="us-clave">Contraseña</label><input id="us-clave" name="clave" type="text" minlength="8" autocomplete="new-password" spellcheck="false"><small id="us-clave-ayuda">Mínimo 8 caracteres. Pasásela a la persona por un medio privado.</small></div>
+<div class="campo"><label for="us-rol">Rol</label><select id="us-rol" name="rol"><option value="sensei">Sensei: clases y eventos de sus sedes</option><option value="admin">Administrador: todo, incluidos los usuarios</option></select></div>
+<fieldset class="campo sede-opciones" id="us-sedes"><legend>Sedes</legend>
+<label><input type="checkbox" name="sedes" value="caballito"> Caballito</label>
+<label><input type="checkbox" name="sedes" value="ramos-mejia"> Ramos Mejía</label>
+</fieldset>
+<div class="panel-acciones"><button class="boton" type="submit" id="us-enviar">Crear usuario</button><button type="button" class="boton boton-linea" id="us-cancelar" hidden>Cancelar edición</button></div>
+</form>
+</section>
+<section class="panel-seccion" role="tabpanel" id="pp-cuenta" aria-labelledby="pt-cuenta" hidden>
+<form class="panel-form" id="form-clave">
+<h3>Cambiar contraseña</h3>
+<div class="campo"><label for="cl-actual">Contraseña actual</label><input id="cl-actual" name="actual" type="password" autocomplete="current-password" required></div>
+<div class="campo"><label for="cl-nueva">Contraseña nueva</label><input id="cl-nueva" name="nueva" type="password" minlength="8" autocomplete="new-password" required></div>
+<div class="campo"><label for="cl-repetir">Repetir la nueva</label><input id="cl-repetir" name="repetir" type="password" minlength="8" autocomplete="new-password" required></div>
+<div class="panel-acciones"><button class="boton" type="submit">Cambiar contraseña</button></div>
+</form>
+<p class="panel-ayuda" id="cuenta-principal" hidden>Sos el administrador principal: tu contraseña se cambia desde las propiedades del script en Google (ver servidor/LEEME.md).</p>
+</section>
+<p class="panel-estado" id="panel-estado" role="status"></p>
 </div>
 </dialog>
-<script type="application/json" id="datos-clases">{"api":"","sedes":[{"id":"caballito","nombre":"Sede Caballito","clases":[[1,"19:00","20:30"],[3,"18:30","20:00"],[5,"19:00","20:30"]]},{"id":"ramos-mejia","nombre":"Sede Ramos Mejía","clases":[[2,"19:30","21:00"],[4,"19:30","21:00"]]}],"feriados":{"2026-11-23":{"nombre":"Día de la Soberanía Nacional","sedes":["caballito","ramos-mejia"]},"2026-12-07":{"nombre":"Feriado turístico","sedes":["caballito","ramos-mejia"]},"2026-12-08":{"nombre":"Inmaculada Concepción de María","sedes":["caballito","ramos-mejia"]},"2026-12-25":{"nombre":"Navidad","sedes":["caballito","ramos-mejia"]},"2027-01-01":{"nombre":"Año nuevo","sedes":["caballito","ramos-mejia"]}}}</script>
-<script src="js/site.js"></script>
+<script type="application/json" id="datos-clases">{"api":"","sedes":[{"id":"caballito","nombre":"Sede Caballito","clases":[[1,"19:00","20:30"],[3,"18:30","20:00"],[5,"19:00","20:30"]]},{"id":"ramos-mejia","nombre":"Sede Ramos Mejía","clases":[[2,"19:30","21:00"],[4,"19:30","21:00"]]}],"feriados":{"2026-12-07":{"nombre":"Feriado turístico","sedes":["caballito","ramos-mejia"]},"2026-12-08":{"nombre":"Inmaculada Concepción de María","sedes":["caballito","ramos-mejia"]},"2026-12-25":{"nombre":"Navidad","sedes":["caballito","ramos-mejia"]},"2027-01-01":{"nombre":"Año nuevo","sedes":["caballito","ramos-mejia"]}}}</script>
+<script src="js/site.js?v=b023c457"></script>
 </body>
 </html>
