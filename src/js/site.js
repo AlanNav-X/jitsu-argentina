@@ -12,14 +12,29 @@
     });
   }
 
-  /* ---------- Clases: fechas reales, feriados y cambios del panel ---------- */
+  /* ---------- Clases: fechas reales, feriados, cambios y eventos del panel ---------- */
   var datosEl = document.getElementById('datos-clases');
   var DATOS = { api: '', sedes: [], feriados: {} };
   try { if (datosEl) DATOS = JSON.parse(datosEl.textContent); } catch (e) { /* sin datos: se usa la grilla fija */ }
   var cambios = {};   // 'AAAA-MM-DD|sede' -> true / false
+  var EVENTOS = [];
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  var NOMBRE_SEDE = {};
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var NOMBRE_SEDE = { otro: 'Otro lugar' };
   DATOS.sedes.forEach(function (s) { NOMBRE_SEDE[s.id] = s.nombre; });
+
+  // Crea un elemento con texto seguro (nunca interpreta HTML de lo que cargan los usuarios)
+  function h(tag, props) {
+    var el = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === 'texto') el.textContent = props[k];
+      else if (k === 'clase') el.className = props[k];
+      else if (props[k] !== null && props[k] !== undefined && props[k] !== false) el.setAttribute(k, props[k] === true ? '' : props[k]);
+    });
+    for (var i = 2; i < arguments.length; i++) if (arguments[i]) el.appendChild(arguments[i]);
+    return el;
+  }
+  function mayus(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 
   // Fecha y hora actuales en Buenos Aires, sin depender de la zona horaria del dispositivo
   function hoyBA() {
@@ -36,7 +51,8 @@
   }
   function diaSemana(fecha) { return new Date(fecha + 'T12:00:00Z').getUTCDay(); }   // 0 = domingo
   function corta(fecha) { return fecha.slice(8, 10) + '/' + fecha.slice(5, 7); }
-  function aMinutos(h) { return +h.slice(0, 2) * 60 + +h.slice(3, 5); }
+  function aMinutos(hora) { return +hora.slice(0, 2) * 60 + +hora.slice(3, 5); }
+  function lugarEvento(ev) { return ev.sede === 'otro' ? ev.lugar : NOMBRE_SEDE[ev.sede] || ev.lugar; }
   function estado(fecha, sede) {
     var f = DATOS.feriados[fecha];
     var feriado = f && f.sedes.indexOf(sede) >= 0 ? f.nombre : null;
@@ -52,12 +68,19 @@
       var ahora = hoyBA();
       var dow = diaSemana(ahora.fecha);
       var finDeSemana = dow === 0 || dow === 6;
-      var lunes = sumarDias(ahora.fecha, finDeSemana ? (dow === 6 ? 2 : 1) : 1 - dow);
-      if (tituloSemana) tituloSemana.textContent = finDeSemana ? 'La semana que viene en el tatami' : 'Esta semana en el tatami';
-      var proxima = null;
-      Array.prototype.slice.call(lista.querySelectorAll('li')).forEach(function (li) {
+      // El fin de semana se muestra la semana que viene, salvo que haya un evento ese mismo fin de semana
+      var eventoFinde = finDeSemana && EVENTOS.some(function (ev) { return ev.fecha >= ahora.fecha && ev.fecha <= sumarDias(ahora.fecha, dow === 6 ? 1 : 0); });
+      var lunes = sumarDias(ahora.fecha, finDeSemana && !eventoFinde ? (dow === 6 ? 2 : 1) : 1 - (dow || 7));
+      var domingo = sumarDias(lunes, 6);
+      if (tituloSemana) tituloSemana.textContent = finDeSemana && !eventoFinde ? 'La semana que viene en el tatami' : 'Esta semana en el tatami';
+      Array.prototype.slice.call(lista.querySelectorAll('li.evento')).forEach(function (n) { n.remove(); });
+
+      var filas = Array.prototype.slice.call(lista.querySelectorAll('li'));
+      filas.forEach(function (li) {
         var fecha = sumarDias(lunes, +li.dataset.dia - 1);
+        li.dataset.fecha = fecha;
         var est = estado(fecha, li.dataset.sede);
+        li.dataset.hay = est.hay ? '1' : '';
         var dia = li.querySelector('.dia');
         if (!dia.dataset.nombre) dia.dataset.nombre = dia.textContent;
         dia.textContent = dia.dataset.nombre + ' ' + corta(fecha);
@@ -65,34 +88,70 @@
         Array.prototype.slice.call(li.querySelectorAll('.aviso, .nota-feriado')).forEach(function (n) { n.remove(); });
         if (!est.hay) {
           li.classList.add('sin-clase');
-          var aviso = document.createElement('span');
-          aviso.className = 'nota-feriado';
-          aviso.textContent = est.feriado ? 'Feriado: ' + est.feriado + '. No hay clase.' : 'Esta fecha no hay clase.';
-          li.appendChild(aviso);
-          return;
+          li.appendChild(h('span', { clase: 'nota-feriado', texto: est.feriado ? 'Feriado: ' + est.feriado + '. No hay clase.' : 'Esta fecha no hay clase.' }));
+        } else if (est.feriado) {
+          li.appendChild(h('span', { clase: 'nota-feriado', texto: 'Feriado, pero hay clase.' }));
         }
-        if (est.feriado) {
-          var nota = document.createElement('span');
-          nota.className = 'nota-feriado';
-          nota.textContent = 'Feriado, pero hay clase.';
-          li.appendChild(nota);
-        }
-        var termino = fecha < ahora.fecha || (fecha === ahora.fecha && ahora.minutos >= +li.dataset.fin);
-        if (!termino && !proxima) proxima = { li: li, fecha: fecha };
+      });
+
+      // Eventos de la semana, en su lugar según la fecha y la hora
+      EVENTOS.filter(function (ev) { return ev.fecha >= lunes && ev.fecha <= domingo; }).forEach(function (ev) {
+        var li = h('li', { clase: 'evento', 'data-fecha': ev.fecha, 'data-inicio': aMinutos(ev.inicio), 'data-fin': aMinutos(ev.fin), 'data-hay': '1' },
+          h('span', { clase: 'etiqueta-evento', texto: 'Fecha especial' }),
+          h('span', { clase: 'dia', texto: mayus(DIAS[diaSemana(ev.fecha)]) + ' ' + corta(ev.fecha) }),
+          h('span', { clase: 'hora', texto: ev.inicio + ' a ' + ev.fin }),
+          h('span', { clase: 'sede', texto: ev.titulo + ', ' + lugarEvento(ev) }));
+        var despues = null;
+        Array.prototype.slice.call(lista.children).some(function (otra) {
+          if (otra.dataset.fecha > ev.fecha || (otra.dataset.fecha === ev.fecha && +otra.dataset.inicio > aMinutos(ev.inicio))) { despues = otra; return true; }
+          return false;
+        });
+        lista.insertBefore(li, despues);
+      });
+
+      var proxima = null;
+      Array.prototype.slice.call(lista.children).some(function (li) {
+        if (!li.dataset.hay) return false;
+        var termino = li.dataset.fecha < ahora.fecha || (li.dataset.fecha === ahora.fecha && ahora.minutos >= +li.dataset.fin);
+        if (!termino) { proxima = li; return true; }
+        return false;
       });
       if (proxima) {
-        var li = proxima.li;
-        li.classList.add('proxima');
-        var enCurso = proxima.fecha === ahora.fecha && ahora.minutos >= +li.dataset.inicio;
-        var aviso = document.createElement('span');
-        aviso.className = 'aviso';
-        aviso.textContent = enCurso ? 'En clase ahora'
-          : proxima.fecha === ahora.fecha ? 'Próxima clase: hoy'
-          : proxima.fecha === sumarDias(ahora.fecha, 1) ? 'Próxima clase: mañana' : 'Próxima clase';
-        li.insertBefore(aviso, li.firstChild);
+        proxima.classList.add('proxima');
+        var enCurso = proxima.dataset.fecha === ahora.fecha && ahora.minutos >= +proxima.dataset.inicio;
+        proxima.insertBefore(h('span', {
+          clase: 'aviso',
+          texto: enCurso ? 'En clase ahora'
+            : proxima.dataset.fecha === ahora.fecha ? 'Próxima clase: hoy'
+            : proxima.dataset.fecha === sumarDias(ahora.fecha, 1) ? 'Próxima clase: mañana' : 'Próxima clase',
+        }), proxima.firstChild);
       }
     } catch (e) { /* sin Intl: la grilla queda completa igual */ }
   }
+
+  // Próximas fechas especiales en la portada
+  var seccionEventos = document.getElementById('eventos');
+  function pintarEventos() {
+    if (!seccionEventos) return;
+    var hoy = hoyBA().fecha;
+    var proximos = EVENTOS.filter(function (ev) { return ev.fecha >= hoy; }).slice(0, 6);
+    var cont = seccionEventos.querySelector('.eventos-lista');
+    cont.textContent = '';
+    proximos.forEach(function (ev) {
+      cont.appendChild(h('li', { clase: 'evento-tarjeta' },
+        h('div', { clase: 'evento-fecha', 'aria-hidden': 'true' },
+          h('span', { clase: 'evento-dia-semana', texto: DIAS[diaSemana(ev.fecha)].slice(0, 3) }),
+          h('span', { clase: 'evento-numero', texto: String(+ev.fecha.slice(8, 10)) }),
+          h('span', { clase: 'evento-mes', texto: MESES[+ev.fecha.slice(5, 7) - 1] })),
+        h('div', { clase: 'evento-cuerpo' },
+          h('h3', { texto: ev.titulo }),
+          h('p', { clase: 'evento-cuando', texto: mayus(DIAS[diaSemana(ev.fecha)]) + ' ' + +ev.fecha.slice(8, 10) + ' de ' + MESES[+ev.fecha.slice(5, 7) - 1] + ', de ' + ev.inicio + ' a ' + ev.fin }),
+          h('p', { clase: 'evento-lugar', texto: lugarEvento(ev) }),
+          ev.detalle ? h('p', { clase: 'evento-detalle', texto: ev.detalle }) : null)));
+    });
+    seccionEventos.hidden = !proximos.length;
+  }
+
   pintarSemana();
 
   function api(metodo, cuerpo) {
@@ -105,55 +164,102 @@
       return r.json();
     });
   }
-  function cargarCambios() {
+  function cargarDatos() {
     if (!DATOS.api) return Promise.resolve();
     return api('GET').then(function (r) {
       if (!r.ok) return;
       cambios = {};
-      r.cambios.forEach(function (c) { cambios[c.fecha + '|' + c.sede] = c.hay_clase; });
+      (r.cambios || []).forEach(function (c) { cambios[c.fecha + '|' + c.sede] = c.hay_clase; });
+      EVENTOS = r.eventos || [];
       pintarSemana();
+      pintarEventos();
     }).catch(function () { /* sin conexión: quedan los feriados oficiales */ });
   }
-  cargarCambios();
+  cargarDatos();
 
-  /* ---------- Panel de clases (administración) ---------- */
+  /* ---------- Panel (sensei y administrador) ---------- */
   var panel = document.getElementById('panel-admin');
   if (panel) {
-    var formIngreso = document.getElementById('panel-ingreso');
-    var estadoIngreso = document.getElementById('panel-estado-ingreso');
-    var vistaClases = document.getElementById('panel-clases');
-    var listaPanel = document.getElementById('panel-lista');
-    var estadoPanel = document.getElementById('panel-estado');
-    var CLAVE_TOKEN = 'jja-panel-token';
-    var leerToken = function () { try { return sessionStorage.getItem(CLAVE_TOKEN); } catch (e) { return null; } };
-    var guardarToken = function (t) { try { if (t) sessionStorage.setItem(CLAVE_TOKEN, t); else sessionStorage.removeItem(CLAVE_TOKEN); } catch (e) { /* sin almacenamiento: dura mientras la página esté abierta */ } };
-    var tokenActual = leerToken();
+    var $ = function (id) { return document.getElementById(id); };
+    var formIngreso = $('panel-ingreso');
+    var estadoIngreso = $('panel-estado-ingreso');
+    var app = $('panel-app');
+    var estadoPanel = $('panel-estado');
+    var CLAVE_SESION = 'jja-panel-sesion';
+    var sesion = null;   // { token, usuario, rol, sedes, principal }
+    try { sesion = JSON.parse(sessionStorage.getItem(CLAVE_SESION)); } catch (e) { sesion = null; }
+    var guardarSesion = function (s) {
+      sesion = s;
+      try { if (s) sessionStorage.setItem(CLAVE_SESION, JSON.stringify(s)); else sessionStorage.removeItem(CLAVE_SESION); } catch (e) { /* sin almacenamiento: dura mientras la página esté abierta */ }
+    };
     var avisar = function (el, texto, error) { el.textContent = texto; el.hidden = !texto; el.classList.toggle('error', !!error); };
+    var ERRORES = {
+      credenciales: 'Usuario o contraseña incorrectos.',
+      bloqueado: 'Demasiados intentos fallidos. Esperá 15 minutos y volvé a probar.',
+      'sin-configurar': 'El servidor todavía no tiene el administrador configurado.',
+      permiso: 'Tu usuario no tiene permiso para hacer eso.',
+      datos: 'Revisá los datos: falta algo o hay un valor inválido.',
+      'sin-lugar': 'Indicá el lugar del evento.',
+      pasado: 'La fecha ya pasó.',
+      'clave-corta': 'La contraseña tiene que tener al menos 8 caracteres.',
+      'usuario-invalido': 'El usuario solo puede tener de 3 a 30 letras, números, puntos o guiones.',
+      'usuario-reservado': 'Ese nombre de usuario está reservado.',
+      'sin-sedes': 'Elegí al menos una sede.',
+      propio: 'No podés borrar tu propio usuario.',
+      'no-existe': 'Ya no existe: puede que otra persona lo haya borrado.',
+      'clave-propiedades': 'La contraseña del administrador principal se cambia desde Google.',
+    };
+    var SIN_CONEXION = 'No hay conexión con el servidor. Revisá tu conexión y probá de nuevo.';
+    // Llama al servidor con la sesión; si venció, vuelve al ingreso
+    var pedir = function (datos) {
+      datos.token = sesion && sesion.token;
+      return api('POST', datos).then(function (r) {
+        if (!r.ok && r.error === 'sesion') { guardarSesion(null); mostrarIngreso('La sesión venció. Volvé a ingresar.'); throw new Error('sesion'); }
+        return r;
+      });
+    };
+    var fallo = function (e) { if (e && e.message !== 'sesion') avisar(estadoPanel, SIN_CONEXION, true); };
+    var resultado = function (r, exito) {
+      if (r.ok) { avisar(estadoPanel, exito); return true; }
+      avisar(estadoPanel, ERRORES[r.error] || 'No se pudo guardar. Probá de nuevo.', true);
+      return false;
+    };
 
-    var mostrarIngreso = function (mensaje) {
-      vistaClases.hidden = true;
+    function mostrarIngreso(mensaje) {
+      app.hidden = true;
       formIngreso.hidden = false;
       avisar(estadoIngreso, mensaje || '', !!mensaje);
-    };
-    var mostrarClases = function () {
+    }
+    function mostrarApp() {
       formIngreso.hidden = true;
-      vistaClases.hidden = false;
+      app.hidden = false;
       avisar(estadoPanel, '');
-      armarLista();
-    };
-    var abrir = function () {
-      if (!DATOS.api) {
-        mostrarIngreso('El panel todavía no está conectado al servidor de clases.');
-      } else if (tokenActual) {
-        mostrarClases();
-        cargarCambios().then(armarLista);
-      } else {
-        mostrarIngreso('');
-      }
+      $('panel-quien').textContent = sesion.usuario + (sesion.rol === 'admin' ? ' (administrador)' : ' (sensei: ' + sesion.sedes.map(function (s) { return NOMBRE_SEDE[s].replace('Sede ', ''); }).join(', ') + ')');
+      $('pt-usuarios').hidden = sesion.rol !== 'admin';
+      $('cuenta-principal').hidden = !sesion.principal;
+      $('form-clave').hidden = !!sesion.principal;
+      var sel = $('ev-sede');
+      sel.textContent = '';
+      sesion.sedes.forEach(function (s) { sel.appendChild(h('option', { value: s, texto: NOMBRE_SEDE[s] })); });
+      sel.appendChild(h('option', { value: 'otro', texto: 'Otro lugar' }));
+      $('ev-fecha').min = hoyBA().fecha;
+      cancelarEvento();
+      cambiarPestana('clases');
+      armarClases();
+    }
+    function abrir() {
+      if (!DATOS.api) mostrarIngreso('El panel todavía no está conectado al servidor.');
+      else if (sesion && sesion.token) {
+        mostrarApp();
+        pedir({ accion: 'sesion' }).then(function (r) {
+          if (r.ok) { sesion.rol = r.rol; sesion.sedes = r.sedes; guardarSesion(sesion); }
+        }).catch(function () {});
+        cargarDatos().then(function () { if (sesion) { armarClases(); armarEventos(); } });
+      } else mostrarIngreso('');
       if (typeof panel.showModal === 'function') panel.showModal(); else panel.setAttribute('open', '');
-      var primero = panel.querySelector(formIngreso.hidden ? '.interruptor' : 'input');
+      var primero = formIngreso.hidden ? panel.querySelector('[role="tab"][aria-selected="true"]') : $('p-usuario');
       if (primero) primero.focus();
-    };
+    }
     var cerrar = function () { if (typeof panel.close === 'function') panel.close(); else panel.removeAttribute('open'); };
     Array.prototype.slice.call(document.querySelectorAll('[data-abrir-panel]')).forEach(function (b) {
       b.addEventListener('click', function (e) { e.preventDefault(); abrir(); });
@@ -161,66 +267,92 @@
     panel.querySelector('[data-cerrar]').addEventListener('click', cerrar);
     panel.addEventListener('click', function (e) { if (e.target === panel) cerrar(); });
 
-    var ERRORES = {
-      credenciales: 'Usuario o contraseña incorrectos.',
-      bloqueado: 'Demasiados intentos fallidos. Esperá 15 minutos y volvé a probar.',
-      'sin-configurar': 'El servidor todavía no tiene usuario y contraseña configurados.',
-    };
     formIngreso.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!DATOS.api) { mostrarIngreso('El panel todavía no está conectado al servidor de clases.'); return; }
+      if (!DATOS.api) { mostrarIngreso('El panel todavía no está conectado al servidor.'); return; }
       var boton = formIngreso.querySelector('button[type="submit"]');
       boton.disabled = true;
       avisar(estadoIngreso, 'Ingresando…');
       api('POST', { accion: 'ingresar', usuario: formIngreso.elements.usuario.value.trim(), clave: formIngreso.elements.clave.value })
         .then(function (r) {
           if (!r.ok) { mostrarIngreso(ERRORES[r.error] || 'No se pudo ingresar.'); return; }
-          tokenActual = r.token;
-          guardarToken(r.token);
+          guardarSesion({ token: r.token, usuario: r.usuario, rol: r.rol, sedes: r.sedes, principal: r.principal });
           formIngreso.reset();
-          return cargarCambios().then(mostrarClases);
+          return cargarDatos().then(function () { mostrarApp(); armarEventos(); });
         })
-        .catch(function () { mostrarIngreso('No hay conexión con el servidor. Revisá tu conexión y probá de nuevo.'); })
+        .catch(function () { mostrarIngreso(SIN_CONEXION); })
         .then(function () { boton.disabled = false; });
     });
-    document.getElementById('panel-salir').addEventListener('click', function () {
-      tokenActual = null;
-      guardarToken(null);
-      mostrarIngreso('');
+    $('panel-salir').addEventListener('click', function () { guardarSesion(null); mostrarIngreso(''); $('p-usuario').focus(); });
+
+    // Pestañas (flechas izquierda y derecha para moverse entre ellas)
+    var pestanas = Array.prototype.slice.call(panel.querySelectorAll('[role="tab"]'));
+    function cambiarPestana(id) {
+      pestanas.forEach(function (t) {
+        var activa = t.id === 'pt-' + id;
+        t.setAttribute('aria-selected', String(activa));
+        t.tabIndex = activa ? 0 : -1;
+        $(t.getAttribute('aria-controls')).hidden = !activa;
+      });
+      avisar(estadoPanel, '');
+      if (id === 'eventos') armarEventos();
+      if (id === 'usuarios') cargarUsuarios();
+    }
+    pestanas.forEach(function (t) {
+      t.addEventListener('click', function () { cambiarPestana(t.id.slice(3)); });
+      t.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        var visibles = pestanas.filter(function (x) { return !x.hidden; });
+        var i = visibles.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1);
+        var destino = visibles[(i + visibles.length) % visibles.length];
+        cambiarPestana(destino.id.slice(3));
+        destino.focus();
+      });
     });
 
-    // Lista de clases de las próximas cuatro semanas, agrupadas por semana
-    function armarLista() {
+    // Botón de borrar en dos pasos: el primer toque pide confirmación
+    function confirmar(b, accion) {
+      if (b.dataset.confirmar) { accion(); return; }
+      b.dataset.confirmar = '1';
+      var original = b.textContent;
+      b.textContent = 'Tocá de nuevo para borrar';
+      setTimeout(function () { delete b.dataset.confirmar; b.textContent = original; }, 4000);
+    }
+
+    /* Clases: las sedes del usuario, próximas cuatro semanas */
+    function armarClases() {
+      var cont = $('panel-lista');
+      cont.textContent = '';
       var hoy = hoyBA().fecha;
-      var html = '';
-      var semana = -1;
+      var dowHoy = diaSemana(hoy) || 7;
+      var semana = -1, ul = null;
       for (var i = 0; i < 28; i++) {
         var fecha = sumarDias(hoy, i);
         var dow = diaSemana(fecha) || 7;
-        var semanaActual = Math.floor((i + (diaSemana(hoy) || 7) - 1) / 7);
+        var semanaActual = Math.floor((i + dowHoy - 1) / 7);
         DATOS.sedes.forEach(function (s) {
+          if (sesion.sedes.indexOf(s.id) < 0) return;
           s.clases.forEach(function (c) {
             if (c[0] !== dow) return;
             if (semanaActual !== semana) {
-              if (semana >= 0) html += '</ul>';
               semana = semanaActual;
-              html += '<h3>' + (semana === 0 ? 'Esta semana' : 'Semana del ' + corta(sumarDias(fecha, 1 - dow))) + '</h3><ul class="panel-semana">';
+              cont.appendChild(h('h3', { texto: semana === 0 ? 'Esta semana' : 'Semana del ' + corta(sumarDias(fecha, 1 - dow)) }));
+              ul = cont.appendChild(h('ul', { clase: 'panel-semana' }));
             }
             var est = estado(fecha, s.id);
-            var id = 'i-' + fecha + '-' + s.id;
-            html += '<li class="' + (est.hay ? '' : 'sin-clase') + '">' +
-              '<div class="panel-fecha"><strong>' + DIAS[diaSemana(fecha)] + ' ' + corta(fecha) + '</strong>' +
-              '<span>' + s.nombre + ', ' + c[1] + ' a ' + c[2] + '</span>' +
-              (est.feriado ? '<span class="nota-feriado">Feriado: ' + est.feriado + '</span>' : '') + '</div>' +
-              '<button type="button" class="interruptor" role="switch" id="' + id + '" aria-checked="' + est.hay + '"' +
-              ' data-fecha="' + fecha + '" data-sede="' + s.id + '" aria-label="Hay clase el ' + DIAS[diaSemana(fecha)] + ' ' + corta(fecha) + ' en ' + s.nombre + '">' +
-              '<span class="interruptor-texto">' + (est.hay ? 'Hay clase' : 'Sin clase') + '</span></button></li>';
+            var nombreDia = mayus(DIAS[diaSemana(fecha)]) + ' ' + corta(fecha);
+            ul.appendChild(h('li', { clase: est.hay ? '' : 'sin-clase' },
+              h('div', { clase: 'panel-fecha' },
+                h('strong', { texto: nombreDia }),
+                h('span', { texto: s.nombre + ', ' + c[1] + ' a ' + c[2] }),
+                est.feriado ? h('span', { clase: 'nota-feriado', texto: 'Feriado: ' + est.feriado }) : null),
+              h('button', { type: 'button', clase: 'interruptor', role: 'switch', 'aria-checked': String(est.hay), 'data-fecha': fecha, 'data-sede': s.id, 'aria-label': 'Hay clase el ' + nombreDia + ' en ' + s.nombre },
+                h('span', { clase: 'interruptor-texto', texto: est.hay ? 'Hay clase' : 'Sin clase' }))));
           });
         });
       }
-      listaPanel.innerHTML = html + (semana >= 0 ? '</ul>' : '');
     }
-    listaPanel.addEventListener('click', function (e) {
+    $('panel-lista').addEventListener('click', function (e) {
       var b = e.target.closest('.interruptor');
       if (!b || b.disabled) return;
       var nuevo = b.getAttribute('aria-checked') !== 'true';
@@ -233,20 +365,179 @@
       pintar(nuevo);
       b.disabled = true;
       avisar(estadoPanel, 'Guardando…');
-      api('POST', { accion: 'guardar', token: tokenActual, fecha: b.dataset.fecha, sede: b.dataset.sede, hay_clase: nuevo })
+      pedir({ accion: 'guardar', fecha: b.dataset.fecha, sede: b.dataset.sede, hay_clase: nuevo })
         .then(function (r) {
-          if (r.ok) {
+          if (resultado(r, 'Guardado: ' + NOMBRE_SEDE[b.dataset.sede] + ', ' + corta(b.dataset.fecha) + (nuevo ? ', hay clase.' : ', sin clase.'))) {
             cambios[b.dataset.fecha + '|' + b.dataset.sede] = nuevo;
             pintarSemana();
-            avisar(estadoPanel, 'Guardado: ' + NOMBRE_SEDE[b.dataset.sede] + ', ' + corta(b.dataset.fecha) + (nuevo ? ', hay clase.' : ', sin clase.'));
-            return;
-          }
-          pintar(!nuevo);
-          if (r.error === 'sesion') { tokenActual = null; guardarToken(null); mostrarIngreso('La sesión venció. Volvé a ingresar.'); return; }
-          avisar(estadoPanel, 'No se pudo guardar. Probá de nuevo.', true);
+          } else pintar(!nuevo);
         })
-        .catch(function () { pintar(!nuevo); avisar(estadoPanel, 'No hay conexión con el servidor. El cambio no se guardó.', true); })
+        .catch(function (e) { pintar(!nuevo); fallo(e); })
         .then(function () { b.disabled = false; });
+    });
+
+    /* Eventos */
+    var formEvento = $('form-evento');
+    var editando = null;
+    $('ev-sede').addEventListener('change', function () {
+      var otro = this.value === 'otro';
+      $('ev-lugar-campo').hidden = !otro;
+      $('ev-lugar').required = otro;
+    });
+    function cancelarEvento() {
+      editando = null;
+      formEvento.reset();
+      $('ev-lugar-campo').hidden = true;
+      $('ev-lugar').required = false;
+      $('ev-titulo-form').textContent = 'Nuevo evento';
+      $('ev-enviar').textContent = 'Publicar evento';
+      $('ev-cancelar').hidden = true;
+    }
+    $('ev-cancelar').addEventListener('click', cancelarEvento);
+    function armarEventos() {
+      var ul = $('panel-eventos');
+      ul.textContent = '';
+      var hoy = hoyBA().fecha;
+      var lista = EVENTOS.filter(function (ev) { return ev.fecha >= hoy; });
+      if (!lista.length) { ul.appendChild(h('li', { clase: 'panel-vacio', texto: 'Todavía no hay eventos. Cargá el primero con el formulario de arriba.' })); return; }
+      lista.forEach(function (ev) {
+        var propio = sesion.rol === 'admin' || ev.por === sesion.usuario;
+        ul.appendChild(h('li', null,
+          h('div', { clase: 'panel-fecha' },
+            h('strong', { texto: ev.titulo }),
+            h('span', { texto: mayus(DIAS[diaSemana(ev.fecha)]) + ' ' + corta(ev.fecha) + ', ' + ev.inicio + ' a ' + ev.fin }),
+            h('span', { texto: lugarEvento(ev) + (ev.por ? '. Cargado por ' + ev.por + '.' : '') })),
+          propio ? h('div', { clase: 'panel-botones' },
+            h('button', { type: 'button', clase: 'enlace', 'data-editar': ev.id, texto: 'Editar' }),
+            h('button', { type: 'button', clase: 'enlace peligro', 'data-borrar': ev.id, texto: 'Borrar' })) : null));
+      });
+    }
+    $('panel-eventos').addEventListener('click', function (e) {
+      var editar = e.target.closest('[data-editar]');
+      var borrar = e.target.closest('[data-borrar]');
+      if (editar) {
+        var ev = EVENTOS.filter(function (x) { return x.id === editar.dataset.editar; })[0];
+        if (!ev) return;
+        editando = ev.id;
+        ['titulo', 'fecha', 'inicio', 'fin', 'lugar', 'detalle'].forEach(function (k) { formEvento.elements[k].value = ev[k] || ''; });
+        var sel = $('ev-sede');
+        if (!sel.querySelector('option[value="' + ev.sede + '"]')) sel.appendChild(h('option', { value: ev.sede, texto: NOMBRE_SEDE[ev.sede] }));
+        sel.value = ev.sede;
+        sel.dispatchEvent(new Event('change'));
+        $('ev-titulo-form').textContent = 'Editar evento';
+        $('ev-enviar').textContent = 'Guardar cambios';
+        $('ev-cancelar').hidden = false;
+        $('ev-titulo').focus();
+      }
+      if (borrar) confirmar(borrar, function () {
+        borrar.disabled = true;
+        pedir({ accion: 'evento_borrar', id: borrar.dataset.borrar }).then(function (r) {
+          if (resultado(r, 'Evento borrado.')) return cargarDatos().then(armarEventos);
+          borrar.disabled = false;
+        }).catch(fallo);
+      });
+    });
+    formEvento.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = formEvento.elements;
+      if (f.fin.value <= f.inicio.value) { avisar(estadoPanel, 'La hora de fin tiene que ser posterior a la de inicio.', true); f.fin.focus(); return; }
+      var evento = { id: editando, titulo: f.titulo.value.trim(), fecha: f.fecha.value, inicio: f.inicio.value, fin: f.fin.value, sede: f.sede.value, lugar: f.sede.value === 'otro' ? f.lugar.value.trim() : '', detalle: f.detalle.value.trim() };
+      var boton = $('ev-enviar');
+      boton.disabled = true;
+      avisar(estadoPanel, 'Guardando…');
+      pedir({ accion: 'evento_guardar', evento: evento }).then(function (r) {
+        if (resultado(r, editando ? 'Evento actualizado. Ya se ve en el sitio.' : 'Evento publicado. Ya se ve en el sitio.')) {
+          cancelarEvento();
+          return cargarDatos().then(armarEventos);
+        }
+      }).catch(fallo).then(function () { boton.disabled = false; });
+    });
+
+    /* Usuarios (solo administrador) */
+    var formUsuario = $('form-usuario');
+    var usuarios = [];
+    var actualizarSedesUsuario = function () { $('us-sedes').hidden = formUsuario.elements.rol.value === 'admin'; };
+    formUsuario.elements.rol.addEventListener('change', actualizarSedesUsuario);
+    function cancelarUsuario() {
+      formUsuario.reset();
+      formUsuario.elements.usuario.readOnly = false;
+      formUsuario.elements.clave.required = true;
+      $('us-titulo-form').textContent = 'Nuevo usuario';
+      $('us-enviar').textContent = 'Crear usuario';
+      $('us-clave-ayuda').textContent = 'Mínimo 8 caracteres. Pasásela a la persona por un medio privado.';
+      $('us-cancelar').hidden = true;
+      actualizarSedesUsuario();
+    }
+    $('us-cancelar').addEventListener('click', cancelarUsuario);
+    function cargarUsuarios() {
+      cancelarUsuario();
+      var ul = $('panel-usuarios');
+      ul.textContent = '';
+      ul.appendChild(h('li', { clase: 'panel-vacio', texto: 'Cargando usuarios…' }));
+      pedir({ accion: 'usuarios_listar' }).then(function (r) {
+        ul.textContent = '';
+        if (!r.ok) { resultado(r); return; }
+        usuarios = r.usuarios;
+        if (!usuarios.length) ul.appendChild(h('li', { clase: 'panel-vacio', texto: 'Todavía no hay usuarios. Creá uno para cada sensei con el formulario de abajo.' }));
+        usuarios.forEach(function (u) {
+          ul.appendChild(h('li', null,
+            h('div', { clase: 'panel-fecha' },
+              h('strong', { texto: u.usuario }),
+              h('span', { texto: u.rol === 'admin' ? 'Administrador' : 'Sensei: ' + u.sedes.map(function (s) { return NOMBRE_SEDE[s] || s; }).join(', ') })),
+            h('div', { clase: 'panel-botones' },
+              h('button', { type: 'button', clase: 'enlace', 'data-editar-usuario': u.usuario, texto: 'Editar' }),
+              u.usuario === sesion.usuario ? null : h('button', { type: 'button', clase: 'enlace peligro', 'data-borrar-usuario': u.usuario, texto: 'Borrar' }))));
+        });
+      }).catch(function (e) { ul.textContent = ''; fallo(e); });
+    }
+    $('panel-usuarios').addEventListener('click', function (e) {
+      var editar = e.target.closest('[data-editar-usuario]');
+      var borrar = e.target.closest('[data-borrar-usuario]');
+      if (editar) {
+        var u = usuarios.filter(function (x) { return x.usuario === editar.dataset.editarUsuario; })[0];
+        formUsuario.elements.usuario.value = u.usuario;
+        formUsuario.elements.usuario.readOnly = true;
+        formUsuario.elements.clave.value = '';
+        formUsuario.elements.clave.required = false;
+        formUsuario.elements.rol.value = u.rol;
+        Array.prototype.slice.call(formUsuario.querySelectorAll('[name="sedes"]')).forEach(function (c) { c.checked = u.sedes.indexOf(c.value) >= 0; });
+        actualizarSedesUsuario();
+        $('us-titulo-form').textContent = 'Editar ' + u.usuario;
+        $('us-enviar').textContent = 'Guardar cambios';
+        $('us-clave-ayuda').textContent = 'Dejala vacía para no cambiarla, o escribí una nueva para restablecerla.';
+        $('us-cancelar').hidden = false;
+        formUsuario.elements.rol.focus();
+      }
+      if (borrar) confirmar(borrar, function () {
+        borrar.disabled = true;
+        pedir({ accion: 'usuario_borrar', usuario: borrar.dataset.borrarUsuario }).then(function (r) {
+          if (resultado(r, 'Usuario borrado.')) cargarUsuarios(); else borrar.disabled = false;
+        }).catch(fallo);
+      });
+    });
+    formUsuario.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = formUsuario.elements;
+      var sedes = Array.prototype.slice.call(formUsuario.querySelectorAll('[name="sedes"]:checked')).map(function (c) { return c.value; });
+      if (f.rol.value === 'sensei' && !sedes.length) { avisar(estadoPanel, ERRORES['sin-sedes'], true); return; }
+      var editandoUsuario = f.usuario.readOnly;
+      var boton = $('us-enviar');
+      boton.disabled = true;
+      avisar(estadoPanel, 'Guardando…');
+      pedir({ accion: 'usuario_guardar', usuario: f.usuario.value.trim(), clave: f.clave.value, rol: f.rol.value, sedes: sedes }).then(function (r) {
+        if (resultado(r, editandoUsuario ? 'Usuario actualizado.' : 'Usuario creado. Ya puede ingresar con su contraseña.')) cargarUsuarios();
+      }).catch(fallo).then(function () { boton.disabled = false; });
+    });
+
+    /* Mi cuenta */
+    $('form-clave').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = this.elements;
+      if (f.nueva.value !== f.repetir.value) { avisar(estadoPanel, 'Las dos contraseñas nuevas no coinciden.', true); f.repetir.focus(); return; }
+      var form = this;
+      pedir({ accion: 'clave_cambiar', actual: f.actual.value, nueva: f.nueva.value }).then(function (r) {
+        if (resultado(r, 'Contraseña cambiada.')) form.reset();
+      }).catch(fallo);
     });
   }
 
@@ -395,32 +686,32 @@
     if (barraWa) barraWa.open = false;
   });
 
-  /* ---------- Formulario de contacto ---------- */
+  /* ---------- Formulario de contacto: lo recibe el servidor del sitio y lo reenvía por mail ---------- */
   var form = document.getElementById('form-contacto');
   if (form) {
-    var DESTINO = 'https://script.google.com/macros/s/AKfycbxPJVti72ODTcOGo2GvrHeY28xd44hUoZ7uGIYQz5gSo6E2O7OC/exec';
-    var estado = document.getElementById('form-estado');
+    var estadoForm = document.getElementById('form-estado');
     var enviar = form.querySelector('button[type="submit"]');
+    var WHATSAPPS = 'Caballito +54 11 3059-4142, Ramos Mejía +54 9 11 6378-1362';
+    var mostrar = function (texto, error) { estadoForm.className = 'estado' + (error ? ' error' : ''); estadoForm.textContent = texto; estadoForm.hidden = false; };
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      if (form.elements.sitio.value) return; // trampa para bots
-      var url = new URL(DESTINO);
-      url.searchParams.append('name', form.elements.nombre.value.trim());
-      url.searchParams.append('email', form.elements.email.value.trim());
-      var sede = form.elements.sede ? form.elements.sede.value : '';
-      url.searchParams.append('message', (sede ? '[Sede: ' + sede + '] ' : '') + form.elements.mensaje.value.trim());
+      if (!DATOS.api) { mostrar('El formulario no está disponible en este momento. Escribinos por WhatsApp: ' + WHATSAPPS + '.', true); return; }
       enviar.disabled = true;
       enviar.textContent = 'Enviando…';
-      estado.hidden = true;
-      fetch(url, { method: 'POST', mode: 'no-cors' }).then(function () {
-        estado.className = 'estado';
-        estado.textContent = 'Mensaje enviado. Te respondemos al email que dejaste.';
-        estado.hidden = false;
-        form.reset();
+      estadoForm.hidden = true;
+      api('POST', {
+        accion: 'contacto',
+        nombre: form.elements.nombre.value.trim(),
+        email: form.elements.email.value.trim(),
+        mensaje: form.elements.mensaje.value.trim(),
+        sede: form.elements.sede ? form.elements.sede.value : '',
+        sitio: form.elements.sitio.value,
+      }).then(function (r) {
+        if (r.ok) { mostrar('Mensaje enviado. Te respondemos al email que dejaste.'); form.reset(); }
+        else if (r.error === 'datos') mostrar('Revisá el nombre, el email y el mensaje.', true);
+        else mostrar('El mensaje no salió. Probá más tarde o escribinos por WhatsApp: ' + WHATSAPPS + '.', true);
       }).catch(function () {
-        estado.className = 'estado error';
-        estado.textContent = 'El mensaje no salió. Revisá tu conexión y probá de nuevo, o escribinos por WhatsApp: Caballito +54 11 3059-4142, Ramos Mejía +54 9 11 6378-1362.';
-        estado.hidden = false;
+        mostrar('El mensaje no salió. Revisá tu conexión y probá de nuevo, o escribinos por WhatsApp: ' + WHATSAPPS + '.', true);
       }).then(function () {
         enviar.disabled = false;
         enviar.textContent = 'Enviar mensaje';

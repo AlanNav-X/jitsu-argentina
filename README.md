@@ -2,12 +2,13 @@
 
 Sitio web de la Fundación Jiu Jitsu Argentina, el grupo de Shorinji Kan Jiu Jitsu que forma parte de [The Jiu Jitsu Foundation](https://www.jitsufoundation.org/).
 
-**Sitio:** https://alannav-x.github.io/jitsu-argentina/
+**Sitio:** https://jitsuargentina.com.ar
 
 ## Contenido
 
 - **Sedes y horarios:** dojos de Caballito y Ramos Mejía, con sensei, dirección, días de clase y la próxima clase según la hora de Buenos Aires. La semana muestra las fechas reales y marca los feriados nacionales sin clase.
-- **Panel de clases:** el administrador ingresa desde el ícono del menú e indica, fecha por fecha, si hay clase o no (por ejemplo, para confirmar una clase en un feriado).
+- **Fechas especiales:** clases regionales, seminarios y encuentros, también sábados y domingos, en la semana y en la portada.
+- **Panel:** los sensei y el administrador ingresan desde el candado del menú para activar o desactivar clases, cargar fechas especiales y administrar usuarios.
 - **Cinturones:** carrusel del blanco al marrón en la portada, con flechas, deslizamiento y teclado.
 - **Grados:** los ocho grados kyu con los requisitos de cada examen, los conocimientos y defensas que se incorporan, y la explicación de los mon de 7° y 6° kyu.
 - **La Fundación, Historia y Filosofía:** el origen del estilo, el linaje de Tokio a Buenos Aires, On y Giri, y un glosario de términos del dojo.
@@ -59,3 +60,16 @@ build.mjs    genera dist/
 Textos y fotos: Fundación Jiu Jitsu Argentina, con autorización.
 Tipografías: Shippori Mincho B1 y Zen Kaku Gothic New, bajo licencia SIL Open Font License.
 Trazos de los kanji: [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data), derivados de las fuentes de Arphic Technology, bajo Arphic Public License (`licencias/ARPHICPL.txt`).
+
+## Publicación
+
+El sitio oficial se publica con **Cloudflare Pages**, conectado a la rama `main`: cada cambio en `main` se publica solo en jitsuargentina.com.ar.
+
+| Ajuste en Cloudflare Pages | Valor |
+| --- | --- |
+| Comando de build | `node build.mjs` |
+| Carpeta de salida | `dist` |
+| Variable `API_CLASES` | URL del servidor del panel (ver `servidor/LEEME.md`) |
+
+El build genera también `404.html`, `robots.txt`, `sitemap.xml` y `_headers` (cabeceras de seguridad y caché para Cloudflare).
+
