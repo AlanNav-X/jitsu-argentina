@@ -36,6 +36,9 @@ test('staff, scope, contact, public API, notification preferences',async()=>{
  assert((await call('guardar',{token:sensei,sede:'caballito',fecha,hay_clase:true,inicio:'20:00',fin:'21:00'})).ok);
  assert.equal((await call()).cambios[0].inicio,'20:00');
  assert.equal(db.prepare('SELECT count(*) n FROM notification_jobs').get().n,2);
+ assert.equal((await call('horario_semanal',{token:sensei,id:'ramos-tu',inicio:'20:00',fin:'21:30'})).error,'permiso');
+ assert((await call('horario_semanal',{token:sensei,id:'caballito-mo',inicio:'20:00',fin:'21:30'})).ok);
+ assert.equal((await call()).clases.find(c=>c.id==='caballito-mo').starts,'20:00');
  const event={titulo:'Seminario',fecha,inicio:'12:00',fin:'14:00',sede:'otro',lugar:'Dojo invitado'};
  const ev=await call('evento_guardar',{token:sensei,evento:event});assert(ev.ok);
  assert.equal((await call()).eventos[0].lugar,'Dojo invitado');
@@ -43,6 +46,16 @@ test('staff, scope, contact, public API, notification preferences',async()=>{
  assert((await call('contacto',{nombre:'Alumno',email:'a@example.org',mensaje:'Consulta',sede:'caballito'})).ok);
  assert.equal((await call('mensajes_listar',{token:admin})).mensajes[0].notification_status,'pending');
  assert.equal((await call('mensajes_listar',{token:sensei})).error,'permiso');
+ // Scheduled processing can fail without losing the message. Use only in-memory stubs.
+ const tick=async()=>{let promise;worker.scheduled({},env,{waitUntil:p=>promise=p});await promise;};
+ env.CONTACTO_EMAIL='test@example.org';env.REMITENTE='web@example.org';
+ // Disable network push; test delivery processing separately.
+ const vapid=env.VAPID_PRIVATE_JWK;delete env.VAPID_PRIVATE_JWK;
+ env.EMAIL={send:async()=>{throw Error('simulated');}};await tick();
+ assert.equal((await call('mensajes_listar',{token:admin})).mensajes[0].notification_status,'pending');
+ env.EMAIL={send:async m=>assert.equal(m.to,'test@example.org')};await tick();
+ assert.equal((await call('mensajes_listar',{token:admin})).mensajes[0].notification_status,'sent');
+ env.VAPID_PRIVATE_JWK=vapid;delete env.EMAIL;
  assert((await call('desuscribir',{gestion:'a'.repeat(64)},'3')).ok);
  assert.equal(db.prepare('SELECT count(*) n FROM subscriptions').get().n,2);
  assert.equal(db.prepare('SELECT count(*) n FROM notification_jobs').get().n,0);

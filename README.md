@@ -47,13 +47,13 @@ build.mjs    genera dist/
 | Qué | Dónde |
 | --- | --- |
 | Horarios de la portada | `src/pages/inicio.html` (`data-dia`, `data-inicio`, `data-fin`, en minutos desde las 00:00) |
-| Horarios para Google y el calendario | `SEDES` en `build.mjs` |
+| Horarios de referencia y calendario estático | `SEDES` en `build.mjs` |
 | Preguntas frecuentes y glosario | `PREGUNTAS` y `GLOSARIO` en `build.mjs` |
 | Textos de las páginas | `src/content/*.txt` |
 | Información de los mons | `MONS` en `build.mjs` |
 | Kanji de los encabezados | `src/content/trazos.json` (contornos y orden de trazos) |
 | Feriados | `node scripts/feriados.mjs` descarga los de argentina.gob.ar en `src/content/feriados.json` |
-| Servidor del panel | `servidor/Codigo.gs` y la URL en `API_CLASES` (`build.mjs`); instalación en `servidor/LEEME.md` |
+| Servidor del panel | `servidor/worker.mjs` y migraciones D1. |
 
 ## Créditos
 
@@ -63,18 +63,11 @@ Trazos de los kanji: [hanzi-writer-data](https://github.com/chanind/hanzi-writer
 
 ## Publicación
 
-El sitio oficial se publica con **Cloudflare Pages**, conectado a la rama `main`: cada cambio en `main` se publica solo en jitsuargentina.com.ar.
+La rama cloudflare-backend integra el sitio con Cloudflare Workers y D1. El acceso del personal se realiza desde el candado del menú. Los alumnos eligen avisos desde la portada o el pie, sin cuentas.
 
-| Ajuste en Cloudflare Pages | Valor |
-| --- | --- |
-| Comando de build | `node build.mjs` |
-| Carpeta de salida | `dist` |
-| Variable `API_CLASES` | URL del servidor del panel (ver `servidor/LEEME.md`) |
+- Comando de compilación: `node build.mjs`.
+- API del mismo dominio: `/api/clases`.
+- Pruebas: `node --test servidor/worker.test.mjs`.
+- Entorno de prueba separado: [servidor/CLOUDFLARE.md](servidor/CLOUDFLARE.md).
 
-El build genera también `404.html`, `robots.txt`, `sitemap.xml` y `_headers` (cabeceras de seguridad y caché para Cloudflare).
-
-
-
-## Rama cloudflare-backend
-
-La nueva API se ejecuta en Workers y guarda datos en D1. El recorrido de instalación de una instancia aislada está en [servidor/CLOUDFLARE.md](servidor/CLOUDFLARE.md). Esta rama todavía no es la versión oficial.
+Los archivos históricos de Apps Script quedan conservados como referencia, sin integración con la nueva API. Esta rama aún no es la versión oficial.

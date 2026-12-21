@@ -42,7 +42,7 @@ function queue(db,{topic,venue,classId=null,key,title,body,due=Math.floor(Date.n
 }
 async function messages(db,env){
  if(!env.EMAIL||!env.CONTACTO_EMAIL||!env.REMITENTE)return;
- const rows=await all(db,"SELECT * FROM contact_messages WHERE notification_status='pending' ORDER BY created_at LIMIT 5");
+ const rows=await all(db,"SELECT * FROM contact_messages WHERE notification_status='pending' ORDER BY created_at LIMIT 3");
  for(const m of rows){try{
  await env.EMAIL.send({from:env.REMITENTE,to:env.CONTACTO_EMAIL,subject:'Consulta Jitsu Argentina',text:[m.name,m.email,m.venue,m.message].join('\n')});
  await run(db,"UPDATE contact_messages SET notification_status='sent' WHERE id=?",m.id);
@@ -67,7 +67,7 @@ async function scheduled(env){
  }
  }}
  if(env.VAPID_PRIVATE_JWK&&env.VAPID_PUBLIC_KEY&&env.VAPID_SUBJECT){
- const jobs=await all(db,`SELECT j.*,s.endpoint,s.p256dh,s.auth FROM notification_jobs j JOIN subscriptions s ON s.id=j.subscription_id WHERE j.status='pending' AND j.due_at<=unixepoch() ORDER BY j.due_at LIMIT 20`);
+ const jobs=await all(db,`SELECT j.*,s.endpoint,s.p256dh,s.auth FROM notification_jobs j JOIN subscriptions s ON s.id=j.subscription_id WHERE j.status='pending' AND j.due_at<=unixepoch() ORDER BY j.due_at LIMIT 8`);
  for(const job of jobs){
  const claimed=await first(db,"UPDATE notification_jobs SET due_at=unixepoch()+120 WHERE id=? AND status='pending' AND due_at<=unixepoch() RETURNING id",job.id);if(!claimed)continue;
  try{const response=await sendPush(job,job.payload,env);
@@ -173,7 +173,7 @@ export default {scheduled(_event,env,ctx){ctx.waitUntil(scheduled(env));},async 
  if(!title||!dateOK(e.fecha)||e.fecha<localDate()||!timeOK(e.inicio)||!timeOK(e.fin)||e.inicio>=e.fin||(!venue&&!location))return bad('datos');
  const newId=id||crypto.randomUUID();
  await db.batch([stmt(db,'INSERT INTO events(id,venue_id,title,date,starts,ends,detail,owner,location) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET venue_id=excluded.venue_id,title=excluded.title,date=excluded.date,starts=excluded.starts,ends=excluded.ends,detail=excluded.detail,location=excluded.location',newId,venue,title,e.fecha,e.inicio,e.fin,clean(e.detalle,400),old?.owner||s.usuario,location),
- queue(db,{topic:'event',venue,key:crypto.randomUUID(),title:old?'Evento actualizado':'Nuevo evento',body:title+' · '+e.fecha+' '+e.inicio})]);return ok({id:newId});
+ queue(db,{topic:'event',venue,key:crypto.randomUUID(),title:old?'Evento actualizado':'Nuevo evento',body:title+' · '+e.fecha+' '+e.inicio}),...(old&&old.venue_id&&old.venue_id!==venue&&venue!==null?[queue(db,{topic:'event',venue:old.venue_id,key:crypto.randomUUID(),title:'Evento trasladado',body:title+' · '+e.fecha+' '+e.inicio})]:[])]);return ok({id:newId});
  }
  if(d.accion==='clave_cambiar'){
  if(!goodPassword(d.nueva)||typeof d.actual!=='string'||d.actual.length>256)return bad('clave-corta');
