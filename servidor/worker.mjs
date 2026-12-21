@@ -79,8 +79,34 @@ async function scheduled(env){
  await messages(db,env);
  await run(db,"DELETE FROM notification_jobs WHERE status!='pending' AND due_at<unixepoch()-2592000");
 }
+// Downloadable calendar reflects the next 12 weeks, including exceptions.
+const dateStamp=(d,h)=>new Date(d+'T'+h+':00-03:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+const icsText=s=>String(s).replaceAll('\\','\\\\').replace(/\r?\n/g,'\\n').replaceAll(',','\\,').replaceAll(';','\\;');
+async function calendar(db,venue){
+ const since=localDate(), until=localDate(84);
+ const classes=await all(db,'SELECT * FROM classes WHERE venue_id=? AND active=1',venue);
+ const changes=await all(db,'SELECT cc.* FROM class_changes cc JOIN classes c ON c.id=cc.class_id WHERE venue_id=? AND date BETWEEN ? AND ?',venue,since,until);
+ const events=await all(db,'SELECT * FROM events WHERE (venue_id=? OR venue_id IS NULL) AND date BETWEEN ? AND ?',venue,since,until);
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+ const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Jitsu Argentina//Clases//ES','CALSCALE:GREGORIAN'];
+ function append(id,date,starts,ends,title){
+ out.push('BEGIN:VEVENT','UID:'+id+'@jitsuargentina.com.ar','DTSTAMP:'+stamp,'DTSTART:'+dateStamp(date,starts),'DTEND:'+dateStamp(date,ends),'SUMMARY:'+icsText(title),'END:VEVENT');}
+ for(let day=0;day<84;day++){
+ const date=localDate(day);
+ for(const c of classes.filter(c=>c.weekday===dow(date))){
+ const change=changes.find(x=>x.class_id===c.id&&x.date===date);
+ const holiday=holidays.dias.some(x=>x.fecha===date&&x.sedes.includes(venue));
+ if(change?.status==='cancelled'||holiday&&!change)continue;
+ append(c.id+'-'+date,date,change?.starts||c.starts,change?.ends||c.ends,'Jiu Jitsu · '+venue);}
+ }
+ for(const e of events)append(e.id,e.date,e.starts,e.ends,e.title);
+ out.push('END:VCALENDAR','');
+ return new Response(out.join('\r\n'),{headers:{'Content-Type':'text/calendar; charset=utf-8','Cache-Control':'no-store','Content-Disposition':'attachment; filename="'+venue+'.ics"'}});
+}
 export default {scheduled(_event,env,ctx){ctx.waitUntil(scheduled(env));},async fetch(req,env,ctx){
  const url=new URL(req.url),db=env.DB;
+ const cal=url.pathname.match(/^\/calendario\/(caballito|ramos-mejia)\.ics$/);
+ if(cal&&db&&req.method==='GET'){try{return await calendar(db,cal[1]);}catch{return bad('servidor',500);}}
  if(url.pathname!=='/api/clases')return env.ASSETS.fetch(req);
  if(!db)return bad('sin-configurar',503);
  try {
@@ -166,14 +192,14 @@ export default {scheduled(_event,env,ctx){ctx.waitUntil(scheduled(env));},async 
  if(id&&!old)return bad('no-existe');
  if(old&&!admin&&(old.owner!==s.usuario||old.venue_id&&!s.sedes.includes(old.venue_id)))return bad('permiso',403);
  if(d.accion==='evento_borrar'){
- if(!old)return bad('datos');await db.batch([stmt(db,'DELETE FROM events WHERE id=?',id),queue(db,{topic:'event',venue:old.venue_id,key:crypto.randomUUID(),title:'Evento cancelado',body:old.title+' · '+old.date})]);return ok();
+ if(!old)return bad('datos');await db.batch([stmt(db,'DELETE FROM events WHERE id=?',id),...(old.venue_id===null&&!admin?s.sedes:[old.venue_id]).map(v=>queue(db,{topic:'event',venue:v,key:crypto.randomUUID(),title:'Evento cancelado',body:old.title+' · '+old.date}))]);return ok();
  }
  const venue=e.sede==='otro'?null:e.sede, title=clean(e.titulo,80),location=clean(e.lugar,120);
  if(venue!==null&&!s.sedes.includes(venue))return bad('permiso',403);
  if(!title||!dateOK(e.fecha)||e.fecha<localDate()||!timeOK(e.inicio)||!timeOK(e.fin)||e.inicio>=e.fin||(!venue&&!location))return bad('datos');
  const newId=id||crypto.randomUUID();
  await db.batch([stmt(db,'INSERT INTO events(id,venue_id,title,date,starts,ends,detail,owner,location) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET venue_id=excluded.venue_id,title=excluded.title,date=excluded.date,starts=excluded.starts,ends=excluded.ends,detail=excluded.detail,location=excluded.location',newId,venue,title,e.fecha,e.inicio,e.fin,clean(e.detalle,400),old?.owner||s.usuario,location),
- queue(db,{topic:'event',venue,key:crypto.randomUUID(),title:old?'Evento actualizado':'Nuevo evento',body:title+' · '+e.fecha+' '+e.inicio}),...(old&&old.venue_id&&old.venue_id!==venue&&venue!==null?[queue(db,{topic:'event',venue:old.venue_id,key:crypto.randomUUID(),title:'Evento trasladado',body:title+' · '+e.fecha+' '+e.inicio})]:[])]);return ok({id:newId});
+ ...(venue===null&&!admin?s.sedes:[venue]).map(v=>queue(db,{topic:'event',venue:v,key:crypto.randomUUID(),title:old?'Evento actualizado':'Nuevo evento',body:title+' · '+e.fecha+' '+e.inicio})),...(old&&old.venue_id&&old.venue_id!==venue&&venue!==null?[queue(db,{topic:'event',venue:old.venue_id,key:crypto.randomUUID(),title:'Evento trasladado',body:title+' · '+e.fecha+' '+e.inicio})]:[])]);return ok({id:newId});
  }
  if(d.accion==='clave_cambiar'){
  if(!goodPassword(d.nueva)||typeof d.actual!=='string'||d.actual.length>256)return bad('clave-corta');

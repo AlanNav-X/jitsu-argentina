@@ -39,6 +39,9 @@ test('staff, scope, contact, public API, notification preferences',async()=>{
  assert.equal((await call('horario_semanal',{token:sensei,id:'ramos-tu',inicio:'20:00',fin:'21:30'})).error,'permiso');
  assert((await call('horario_semanal',{token:sensei,id:'caballito-mo',inicio:'20:00',fin:'21:30'})).ok);
  assert.equal((await call()).clases.find(c=>c.id==='caballito-mo').starts,'20:00');
+ const ics=await worker.fetch(new Request('https://preview.example.org/calendario/caballito.ics'),env,{});
+ assert.equal(ics.headers.get('Content-Type'),'text/calendar; charset=utf-8');
+ assert((await ics.text()).includes('UID:caballito-mo-'+fecha+'@jitsuargentina.com.ar'));
  const event={titulo:'Seminario',fecha,inicio:'12:00',fin:'14:00',sede:'otro',lugar:'Dojo invitado'};
  const ev=await call('evento_guardar',{token:sensei,evento:event});assert(ev.ok);
  assert.equal((await call()).eventos[0].lugar,'Dojo invitado');

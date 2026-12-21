@@ -178,6 +178,14 @@
       EVENTOS = r.eventos || [];
       if (Array.isArray(r.clases)) {
         DATOS.sedes.forEach(function(s){s.clases=r.clases.filter(function(c){return c.venue_id===s.id;}).map(function(c){return [c.weekday,c.starts,c.ends,c.id];});});
+        document.querySelectorAll('[data-horarios-sede]').forEach(function(card){
+          var sede=DATOS.sedes.find(function(s){return s.id===card.dataset.horariosSede;});
+          if(!sede)return;
+          card.querySelectorAll('.dias li').forEach(function(li,i){
+            var c=sede.clases.find(function(c){return c[0]===i+1;});
+            if(c){var el=li.querySelector('.h');el.textContent=c[1];el.appendChild(h('small',{texto:'a '+c[2]}));}
+          });
+        });
         if(lista) Array.from(lista.querySelectorAll('li[data-sede]')).forEach(function(li){
           var sede=DATOS.sedes.find(function(s){return s.id===li.dataset.sede;});
           var c=sede&&sede.clases.find(function(c){return c[0]===+li.dataset.dia;});
@@ -266,7 +274,7 @@
       else if (sesion && sesion.token) {
         mostrarApp();
         pedir({ accion: 'sesion' }).then(function (r) {
-          if (r.ok) { sesion.rol = r.rol; sesion.sedes = r.sedes; guardarSesion(sesion); }
+          if (r.ok) { sesion.rol = r.rol; sesion.sedes = r.sedes; guardarSesion(sesion); mostrarApp(); }
         }).catch(function () {});
         cargarDatos().then(function () { if (sesion) { armarClases(); armarEventos(); } });
       } else mostrarIngreso('');
