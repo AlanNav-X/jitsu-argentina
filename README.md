@@ -73,3 +73,8 @@ El sitio oficial se publica con **Cloudflare Pages**, conectado a la rama `main`
 
 El build genera también `404.html`, `robots.txt`, `sitemap.xml` y `_headers` (cabeceras de seguridad y caché para Cloudflare).
 
+
+
+## Rama cloudflare-backend
+
+La nueva API se ejecuta en Workers y guarda datos en D1. El recorrido de instalación de una instancia aislada está en [servidor/CLOUDFLARE.md](servidor/CLOUDFLARE.md). Esta rama todavía no es la versión oficial.

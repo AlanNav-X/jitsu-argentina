@@ -21,15 +21,8 @@ const DEMO = process.env.DEMO === '1';
 const WA_TEXTO = encodeURIComponent('Hola, quiero probar una clase de Jiu Jitsu en Caballito.');
 const WHATSAPP = `https://wa.me/541130594142?text=${WA_TEXTO}`;
 const WHATSAPP_RAMOS = `https://wa.me/5491163781362?text=${encodeURIComponent('Hola, quiero probar una clase de Jiu Jitsu en Ramos Mejía.')}`;
-// URL de la aplicación web del panel de clases (Google Apps Script). Ver servidor/LEEME.md.
-// Vacía: el sitio muestra solo los feriados oficiales y el panel avisa que no está conectado.
-// Direcciones de scripts del sitio anterior que ya no existen: si quedaron cargadas en el hosting, se ignoran.
-const API_OBSOLETAS = ['AKfycbxPJVti72ODTcOGo2GvrHeY28xd44hUoZ7uGIYQz5gSo6E2O7OC'];
-let API_CLASES = (process.env.API_CLASES || '').trim();
-if (API_OBSOLETAS.some((id) => API_CLASES.includes(id))) {
-  console.warn('API_CLASES apunta al script del sitio anterior, que ya no existe: se ignora. Ver servidor/LEEME.md.');
-  API_CLASES = '';
-}
+// API del mismo Worker. No requiere cuentas ni servicios externos.
+const API_CLASES = '/api/clases';
 const TJJF = 'https://www.jitsufoundation.org/';
 const MENU = [
   ['index.html', 'Sedes y horarios'], ['fundacion.html', 'La Fundación'], ['historia.html', 'Historia'],
@@ -139,7 +132,8 @@ const limpia = (archivo) => (archivo === 'index.html' ? '' : archivo.replace(/\.
 function cabeza({ archivo, titulo, descripcion, ld = [] }) {
   return `<title>${titulo}</title>
 <meta name="description" content="${descripcion}">
-<meta name="theme-color" content="#1A2342">${DEMO ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
+<meta name="theme-color" content="#1A2342">
+<link rel="manifest" href="/manifest.webmanifest">${DEMO ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
 <link rel="canonical" href="${SITIO}/${limpia(archivo)}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jiu Jitsu Japonés Argentina">
@@ -181,7 +175,7 @@ function panelAdmin() {
 </form>
 <div class="panel-app" id="panel-app" hidden>
 <div class="panel-sesion"><span id="panel-quien"></span><button type="button" class="enlace" id="panel-salir">Salir</button></div>
-<div class="panel-pestanas" role="tablist" aria-label="Secciones del panel">${tab('clases', 'Clases', true)}${tab('eventos', 'Eventos', false)}${tab('usuarios', 'Usuarios', false, true)}${tab('cuenta', 'Mi cuenta', false)}</div>
+<div class="panel-pestanas" role="tablist" aria-label="Secciones del panel">${tab('clases', 'Clases', true)}${tab('eventos', 'Eventos', false)}${tab('usuarios', 'Usuarios', false, true)}${tab('mensajes', 'Consultas', false, true)}${tab('cuenta', 'Mi cuenta', false)}</div>
 <section class="panel-seccion" role="tabpanel" id="pp-clases" aria-labelledby="pt-clases">
 <p class="panel-ayuda">Próximas cuatro semanas. Activá o desactivá cada clase; el cambio se ve en el sitio enseguida. Los feriados empiezan sin clase.</p>
 <div id="panel-lista"></div>
@@ -209,7 +203,7 @@ function panelAdmin() {
 <form class="panel-form" id="form-usuario">
 <h3 id="us-titulo-form">Nuevo usuario</h3>
 <div class="campo"><label for="us-usuario">Usuario</label><input id="us-usuario" name="usuario" pattern="[A-Za-z0-9._\\-]{3,30}" autocapitalize="off" spellcheck="false" required><small>De 3 a 30 letras, números, puntos o guiones. Por ejemplo: robinson.</small></div>
-<div class="campo"><label for="us-clave">Contraseña</label><input id="us-clave" name="clave" type="text" minlength="8" autocomplete="new-password" spellcheck="false"><small id="us-clave-ayuda">Mínimo 8 caracteres. Pasásela a la persona por un medio privado.</small></div>
+<div class="campo"><label for="us-clave">Contraseña</label><input id="us-clave" name="clave" type="password" minlength="12" autocomplete="new-password" spellcheck="false"><small id="us-clave-ayuda">Mínimo 12 caracteres. Pasásela a la persona por un medio privado.</small></div>
 <div class="campo"><label for="us-rol">Rol</label><select id="us-rol" name="rol"><option value="sensei">Sensei: clases y eventos de sus sedes</option><option value="admin">Administrador: todo, incluidos los usuarios</option></select></div>
 <fieldset class="campo sede-opciones" id="us-sedes"><legend>Sedes</legend>
 <label><input type="checkbox" name="sedes" value="caballito"> Caballito</label>
@@ -218,15 +212,16 @@ function panelAdmin() {
 <div class="panel-acciones"><button class="boton" type="submit" id="us-enviar">Crear usuario</button><button type="button" class="boton boton-linea" id="us-cancelar" hidden>Cancelar edición</button></div>
 </form>
 </section>
+<section class="panel-seccion" role="tabpanel" id="pp-mensajes" aria-labelledby="pt-mensajes" hidden><h3>Consultas recibidas</h3><ul class="panel-items" id="panel-mensajes"></ul></section>
 <section class="panel-seccion" role="tabpanel" id="pp-cuenta" aria-labelledby="pt-cuenta" hidden>
 <form class="panel-form" id="form-clave">
 <h3>Cambiar contraseña</h3>
 <div class="campo"><label for="cl-actual">Contraseña actual</label><input id="cl-actual" name="actual" type="password" autocomplete="current-password" required></div>
-<div class="campo"><label for="cl-nueva">Contraseña nueva</label><input id="cl-nueva" name="nueva" type="password" minlength="8" autocomplete="new-password" required></div>
-<div class="campo"><label for="cl-repetir">Repetir la nueva</label><input id="cl-repetir" name="repetir" type="password" minlength="8" autocomplete="new-password" required></div>
+<div class="campo"><label for="cl-nueva">Contraseña nueva</label><input id="cl-nueva" name="nueva" type="password" minlength="12" autocomplete="new-password" required></div>
+<div class="campo"><label for="cl-repetir">Repetir la nueva</label><input id="cl-repetir" name="repetir" type="password" minlength="12" autocomplete="new-password" required></div>
 <div class="panel-acciones"><button class="boton" type="submit">Cambiar contraseña</button></div>
 </form>
-<p class="panel-ayuda" id="cuenta-principal" hidden>Sos el administrador principal: tu contraseña se cambia desde las propiedades del script en Google (ver servidor/LEEME.md).</p>
+<p class="panel-ayuda" id="cuenta-principal" hidden>Sos el administrador principal: tu contraseña se cambia desde Cloudflare (ver servidor/LEEME.md).</p>
 </section>
 <p class="panel-estado" id="panel-estado" role="status"></p>
 </div>
@@ -286,6 +281,7 @@ ${seguir}
       <h2>Sitio</h2>
       <ul>
         <li><button type="button" class="enlace" data-abrir-panel>Panel de clases</button></li>
+        <li><button type="button" class="enlace" data-avisos>Avisos de clases</button></li>
         <li><a href="contacto.html">Contacto</a></li>
       </ul>
     </div>
@@ -293,8 +289,25 @@ ${seguir}
 </footer>
 ${barra}
 ${panelAdmin()}
+<dialog class="panel" id="avisos" aria-labelledby="avisos-titulo">
+<div class="panel-cabeza"><h2 id="avisos-titulo">Avisos de clases</h2><button type="button" data-cerrar-avisos aria-label="Cerrar" class="panel-cerrar">×</button></div>
+<form id="form-avisos" class="panel-form" style="padding:1rem">
+<p>Elegí las clases y novedades que querés recibir en este dispositivo, sin cuenta ni correo electrónico.</p>
+<fieldset class="campo sede-opciones"><legend>Sedes y clases</legend><div id="avisos-clases"></div></fieldset>
+<fieldset class="campo sede-opciones"><legend>Qué querés recibir</legend>
+<label><input type="checkbox" name="tema" value="cancellation" checked> Cancelaciones</label>
+<label><input type="checkbox" name="tema" value="schedule" checked> Cambios de horario o confirmaciones</label>
+<label><input type="checkbox" name="tema" value="holiday" checked> Feriados sin clase</label>
+<label><input type="checkbox" name="tema" value="event" checked> Seminarios y eventos</label>
+<label><input type="checkbox" name="tema" value="reminder"> Recordatorio una hora antes</label>
+</fieldset>
+<p>Guardamos el identificador de notificaciones de tu navegador y tus preferencias. Podés darte de baja desde acá. En iPhone/iPad, agregá la web a la pantalla de inicio para activar los avisos.</p>
+<div class="panel-acciones"><button class="boton" type="submit">Activar o guardar preferencias</button><button class="boton boton-linea" type="button" id="avisos-baja">Desactivar</button></div>
+<p id="avisos-estado" class="estado" role="status"></p>
+</form></dialog>
 ${datosClases()}
-<script src="js/site.js?v=${version('js/site.js')}"></script>`;
+<script src="js/site.js?v=${version('js/site.js')}"></script>
+<script src="js/avisos.js?v=${version('js/avisos.js')}"></script>`;
 }
 
 const completa = (p) => `<!doctype html>
@@ -590,6 +603,8 @@ paginas.push({
 /* ---------- Escritura ---------- */
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(path.join(dist, 'calendario'), { recursive: true });
+fs.copyFileSync(path.join(src, 'sw.js'), path.join(dist, 'sw.js'));
+fs.copyFileSync(path.join(src, 'manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
 for (const d of ['css', 'js', 'assets']) fs.cpSync(path.join(src, d), path.join(dist, d), { recursive: true });
 for (const s of SEDES) fs.writeFileSync(path.join(dist, 'calendario', `${s.id}.ics`), calendario(s));
 for (const p of paginas) fs.writeFileSync(path.join(dist, p.archivo), completa(p));
@@ -610,6 +625,8 @@ fs.writeFileSync(path.join(dist, '_headers'), `/*
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+/sw.js
+  Cache-Control: no-cache
 /css/*
   Cache-Control: public, max-age=31536000, immutable
 /js/*
@@ -620,3 +637,4 @@ fs.writeFileSync(path.join(dist, '_headers'), `/*
   Cache-Control: public, max-age=604800
 `);
 console.log('Listo:', paginas.map((p) => p.archivo).join(', ') + (API_CLASES ? '' : ' (sin servidor del panel)'));
+

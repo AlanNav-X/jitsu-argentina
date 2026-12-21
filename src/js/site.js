@@ -16,7 +16,7 @@
   var datosEl = document.getElementById('datos-clases');
   var DATOS = { api: '', sedes: [], feriados: {} };
   try { if (datosEl) DATOS = JSON.parse(datosEl.textContent); } catch (e) { /* sin datos: se usa la grilla fija */ }
-  var cambios = {};   // 'AAAA-MM-DD|sede' -> true / false
+  var cambios = {}, horarios = {};   // 'AAAA-MM-DD|sede' -> true / false
   var EVENTOS = [];
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -80,6 +80,12 @@
         var fecha = sumarDias(lunes, +li.dataset.dia - 1);
         li.dataset.fecha = fecha;
         var est = estado(fecha, li.dataset.sede);
+        var hora = li.querySelector('.hora');
+        if (!hora.dataset.original) hora.dataset.original = hora.textContent;
+        var hmod = horarios[fecha+'|'+li.dataset.sede];
+        hora.textContent = hmod ? hmod.join(' a ') : hora.dataset.original;
+        var horas = hora.textContent.split(' a ');
+        li.dataset.inicio = aMinutos(horas[0]); li.dataset.fin = aMinutos(horas[1]);
         li.dataset.hay = est.hay ? '1' : '';
         var dia = li.querySelector('.dia');
         if (!dia.dataset.nombre) dia.dataset.nombre = dia.textContent;
@@ -160,7 +166,6 @@
     if (metodo === 'GET') url += (url.indexOf('?') < 0 ? '?' : '&') + 'accion=leer';
     else { opciones.body = JSON.stringify(cuerpo); opciones.headers = { 'Content-Type': 'text/plain;charset=utf-8' }; }
     return fetch(url, opciones).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
   }
@@ -168,9 +173,17 @@
     if (!DATOS.api) return Promise.resolve();
     return api('GET').then(function (r) {
       if (!r.ok) return;
-      cambios = {};
-      (r.cambios || []).forEach(function (c) { cambios[c.fecha + '|' + c.sede] = c.hay_clase; });
+      cambios = {}; horarios = {};
+      (r.cambios || []).forEach(function (c) { var key = c.fecha + '|' + c.sede; cambios[key] = c.hay_clase; if (c.inicio && c.fin) horarios[key] = [c.inicio,c.fin]; });
       EVENTOS = r.eventos || [];
+      if (Array.isArray(r.clases)) {
+        DATOS.sedes.forEach(function(s){s.clases=r.clases.filter(function(c){return c.venue_id===s.id;}).map(function(c){return [c.weekday,c.starts,c.ends,c.id];});});
+        if(lista) Array.from(lista.querySelectorAll('li[data-sede]')).forEach(function(li){
+          var sede=DATOS.sedes.find(function(s){return s.id===li.dataset.sede;});
+          var c=sede&&sede.clases.find(function(c){return c[0]===+li.dataset.dia;});
+          if(c){li.querySelector('.hora').dataset.original=c[1]+' a '+c[2];}
+        });
+      }
       pintarSemana();
       pintarEventos();
     }).catch(function () { /* sin conexión: quedan los feriados oficiales */ });
@@ -201,13 +214,13 @@
       datos: 'Revisá los datos: falta algo o hay un valor inválido.',
       'sin-lugar': 'Indicá el lugar del evento.',
       pasado: 'La fecha ya pasó.',
-      'clave-corta': 'La contraseña tiene que tener al menos 8 caracteres.',
+      'clave-corta': 'La contraseña tiene que tener al menos 12 caracteres.',
       'usuario-invalido': 'El usuario solo puede tener de 3 a 30 letras, números, puntos o guiones.',
       'usuario-reservado': 'Ese nombre de usuario está reservado.',
       'sin-sedes': 'Elegí al menos una sede.',
       propio: 'No podés borrar tu propio usuario.',
       'no-existe': 'Ya no existe: puede que otra persona lo haya borrado.',
-      'clave-propiedades': 'La contraseña del administrador principal se cambia desde Google.',
+      'clave-propiedades': 'La contraseña del administrador principal se cambia desde Cloudflare.',
     };
     var SIN_CONEXION = 'No hay conexión con el servidor. Revisá tu conexión y probá de nuevo.';
     // Llama al servidor con la sesión; si venció, vuelve al ingreso
@@ -236,6 +249,7 @@
       avisar(estadoPanel, '');
       $('panel-quien').textContent = sesion.usuario + (sesion.rol === 'admin' ? ' (administrador)' : ' (sensei: ' + sesion.sedes.map(function (s) { return NOMBRE_SEDE[s].replace('Sede ', ''); }).join(', ') + ')');
       $('pt-usuarios').hidden = sesion.rol !== 'admin';
+      $('pt-mensajes').hidden = sesion.rol !== 'admin';
       $('cuenta-principal').hidden = !sesion.principal;
       $('form-clave').hidden = !!sesion.principal;
       var sel = $('ev-sede');
@@ -283,7 +297,7 @@
         .catch(function () { mostrarIngreso(SIN_CONEXION); })
         .then(function () { boton.disabled = false; });
     });
-    $('panel-salir').addEventListener('click', function () { guardarSesion(null); mostrarIngreso(''); $('p-usuario').focus(); });
+    $('panel-salir').addEventListener('click', function () { pedir({accion:'salir'}).catch(function(){}); guardarSesion(null); mostrarIngreso(''); $('p-usuario').focus(); });
 
     // Pestañas (flechas izquierda y derecha para moverse entre ellas)
     var pestanas = Array.prototype.slice.call(panel.querySelectorAll('[role="tab"]'));
@@ -297,6 +311,17 @@
       avisar(estadoPanel, '');
       if (id === 'eventos') armarEventos();
       if (id === 'usuarios') cargarUsuarios();
+      if (id === 'mensajes') {
+        var ul = $('panel-mensajes'); ul.textContent = 'Cargando…';
+        pedir({accion:'mensajes_listar'}).then(function(r){
+          ul.textContent = '';
+          if (!r.ok) { resultado(r); return; }
+          if (!r.mensajes.length) ul.textContent = 'Todavía no hay consultas.';
+          r.mensajes.forEach(function(m){ul.appendChild(h('li',null,h('div',{clase:'panel-fecha'},
+            h('strong',{texto:m.name+' · '+m.email}),h('span',{texto:m.venue+' · '+new Date(m.created_at*1000).toLocaleString('es-AR')}),
+            h('p',{texto:m.message}),h('span',{texto:m.notification_status==='sent'?'Aviso enviado':'Aviso pendiente'}))));});
+        }).catch(fallo);
+      }
     }
     pestanas.forEach(function (t) {
       t.addEventListener('click', function () { cambiarPestana(t.id.slice(3)); });
@@ -341,18 +366,35 @@
             }
             var est = estado(fecha, s.id);
             var nombreDia = mayus(DIAS[diaSemana(fecha)]) + ' ' + corta(fecha);
+            var horario = horarios[fecha+'|'+s.id] || [c[1],c[2]];
             ul.appendChild(h('li', { clase: est.hay ? '' : 'sin-clase' },
               h('div', { clase: 'panel-fecha' },
                 h('strong', { texto: nombreDia }),
-                h('span', { texto: s.nombre + ', ' + c[1] + ' a ' + c[2] }),
+                h('span', { texto: s.nombre + ', ' + horario[0] + ' a ' + horario[1] }),
                 est.feriado ? h('span', { clase: 'nota-feriado', texto: 'Feriado: ' + est.feriado }) : null),
               h('button', { type: 'button', clase: 'interruptor', role: 'switch', 'aria-checked': String(est.hay), 'data-fecha': fecha, 'data-sede': s.id, 'aria-label': 'Hay clase el ' + nombreDia + ' en ' + s.nombre },
-                h('span', { clase: 'interruptor-texto', texto: est.hay ? 'Hay clase' : 'Sin clase' }))));
+                h('span', { clase: 'interruptor-texto', texto: est.hay ? 'Hay clase' : 'Sin clase' })),
+              h('div',{clase:'panel-botones'},h('label',{texto:'Desde'},h('input',{type:'time',value:horario[0],'data-hora-inicio':true,'aria-label':'Hora de inicio'})),
+                h('label',{texto:'Hasta'},h('input',{type:'time',value:horario[1],'data-hora-fin':true,'aria-label':'Hora de fin'})),
+                h('button',{type:'button',clase:'enlace','data-reprogramar':true,'data-fecha':fecha,'data-sede':s.id,texto:'Cambiar ese día'}),
+                c[3] ? h('button',{type:'button',clase:'enlace','data-semanal':c[3],texto:'Cambiar todas las semanas'}) : null)));
           });
         });
       }
     }
     $('panel-lista').addEventListener('click', function (e) {
+      var semanal = e.target.closest('[data-semanal]');
+      var reprogramar = semanal || e.target.closest('[data-reprogramar]');
+      if (reprogramar) {
+        var row = reprogramar.closest('li'), inicio = row.querySelector('[data-hora-inicio]').value, fin = row.querySelector('[data-hora-fin]').value;
+        if (!inicio || !fin || inicio >= fin) { avisar(estadoPanel,'Revisá las horas.',true); return; }
+        if(semanal && !window.confirm('¿Cambiar el horario habitual de esta clase para todas las semanas? Las excepciones por fecha se mantienen.'))return;
+        reprogramar.disabled = true;
+        pedir(semanal ? {accion:'horario_semanal',id:semanal.dataset.semanal,inicio:inicio,fin:fin} : {accion:'guardar',fecha:reprogramar.dataset.fecha,sede:reprogramar.dataset.sede,hay_clase:true,inicio:inicio,fin:fin})
+          .then(function(r){if(resultado(r,'Horario actualizado.'))return cargarDatos().then(armarClases);})
+          .catch(fallo).finally(function(){reprogramar.disabled=false;});
+        return;
+      }
       var b = e.target.closest('.interruptor');
       if (!b || b.disabled) return;
       var nuevo = b.getAttribute('aria-checked') !== 'true';
@@ -368,8 +410,7 @@
       pedir({ accion: 'guardar', fecha: b.dataset.fecha, sede: b.dataset.sede, hay_clase: nuevo })
         .then(function (r) {
           if (resultado(r, 'Guardado: ' + NOMBRE_SEDE[b.dataset.sede] + ', ' + corta(b.dataset.fecha) + (nuevo ? ', hay clase.' : ', sin clase.'))) {
-            cambios[b.dataset.fecha + '|' + b.dataset.sede] = nuevo;
-            pintarSemana();
+            return cargarDatos().then(armarClases);
           } else pintar(!nuevo);
         })
         .catch(function (e) { pintar(!nuevo); fallo(e); })
@@ -464,7 +505,7 @@
       formUsuario.elements.clave.required = true;
       $('us-titulo-form').textContent = 'Nuevo usuario';
       $('us-enviar').textContent = 'Crear usuario';
-      $('us-clave-ayuda').textContent = 'Mínimo 8 caracteres. Pasásela a la persona por un medio privado.';
+      $('us-clave-ayuda').textContent = 'Mínimo 12 caracteres. Pasásela a la persona por un medio privado.';
       $('us-cancelar').hidden = true;
       actualizarSedesUsuario();
     }
@@ -719,3 +760,4 @@
     });
   }
 })();
+

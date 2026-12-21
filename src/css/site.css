@@ -661,3 +661,12 @@ button.enlace.peligro { color: var(--feriado); }
   .panel-botones { justify-content: flex-start; }
   .panel-semana li { grid-template-columns: 1fr; gap: .5rem; }
 }
+
+
+/* Controles de horarios y suscripciones */
+.panel-semana .panel-botones { grid-column: 1 / -1; justify-content: flex-start; align-items: end; gap: .65rem; }
+.panel-semana .panel-botones label { display: grid; gap: .25rem; }
+.panel-semana .panel-botones input { font: inherit; padding: .4rem; color: var(--indigo); background: var(--blanco); border: 1px solid var(--indigo); }
+#avisos-clases { display: flex; flex-wrap: wrap; gap: .5rem; }
+#avisos .panel-form { margin: 0; border: 0; }
+#panel-mensajes p { white-space: pre-wrap; overflow-wrap: anywhere; }
