@@ -2,7 +2,11 @@
 
 El nuevo Worker sirve el sitio estático y la API privada/pública bajo /api/clases. Las cuentas pertenecen exclusivamente al personal. Los alumnos eligen clases y temas de interés desde «Avisos de clases» en el pie; la suscripción es por navegador y dispositivo. No hay dependencia de Google Apps Script.
 
-## Preparar una instancia aislada
+## Despliegue automático
+
+En GitHub Actions Secrets, configurar `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y `PREVIEW_ADMIN_PASSWORD` (mínimo 12 caracteres). El workflow Cloudflare preview se ejecuta solo con pushes a `cloudflare-backend`; crea o reutiliza exclusivamente D1 y el Worker `jitsu-argentina-preview`, aplica migraciones, crea `alan.admin` si no existe, conserva claves VAPID y comprueba el sitio, calendario, API y acceso. Si la cuenta ya existe, no se cambia su contraseña. Los errores de permisos o credenciales aparecen en Actions. Ninguna modificación de DNS ni correo está incluida.
+
+## Preparar una instancia aislada manualmente
 
 Desde cloudflare-backend, con Node 24 y Wrangler autenticado en la cuenta autorizada:
 
