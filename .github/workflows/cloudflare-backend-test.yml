@@ -1,0 +1,19 @@
+name: Cloudflare backend checks
+on:
+  push:
+    branches: [cloudflare-backend]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test servidor/worker.test.mjs
+      - run: node --check src/js/site.js && node --check src/js/avisos.js && node --check src/sw.js
+      - run: DEMO=1 node build.mjs
+      - run: test -s dist/index.html && test -s dist/sw.js && test -s dist/manifest.webmanifest && test -s dist/assets/img/sol.svg
